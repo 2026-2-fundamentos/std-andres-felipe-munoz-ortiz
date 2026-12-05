@@ -1,99 +1,109 @@
 
 from pathlib import Path
 import pandas as pd
-import unicodedata
-import re
 
 
-def normalizar_texto(valor):
-    if pd.isna(valor):
-        return valor
-
-    valor = str(valor).strip().lower()
-    valor = unicodedata.normalize("NFKD", valor)
-    valor = valor.encode("ascii", "ignore").decode("ascii")
-    valor = re.sub(r"[-_]+", " ", valor)
-    valor = " ".join(valor.split())
-
-    return valor
-
-
-def pregunta_01():
+def clean_campaign_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     directorio = Path(__file__).resolve().parents[1]
-    archivo = directorio / "data" / "solicitudes_de_credito.csv.gz"
-    salida = directorio / "submission" / "solicitudes_de_credito.csv"
+    archivos = sorted((directorio / "data").glob("bank-marketing-campaing-*.csv.gz"))
 
-    columnas = [
-        "sexo",
-        "tipo_de_emprendimiento",
-        "idea_negocio",
-        "barrio",
-        "estrato",
-        "comuna_ciudadano",
-        "fecha_de_beneficio",
-        "monto_del_credito",
-        "línea_credito"
-    ]
-
-    df = pd.read_csv(archivo, sep=";")
-    df = df.iloc[:, 1:]
-    df = df[columnas]
-
-    columnas_texto = [
-        "sexo",
-        "tipo_de_emprendimiento",
-        "idea_negocio",
-        "barrio",
-        "línea_credito"
-    ]
-
-    for columna in columnas_texto:
-        df[columna] = df[columna].apply(normalizar_texto)
-
-    df["estrato"] = pd.to_numeric(
-        df["estrato"].astype("string").str.replace(
-            r"[^\d-]", "", regex=True
-        ),
-        errors="coerce"
+    df = pd.concat(
+        [pd.read_csv(archivo, compression="gzip") for archivo in archivos],
+        ignore_index=True
     )
 
-    montos = (
-        df["monto_del_credito"]
-        .astype("string")
-        .str.strip()
-        .str.replace(",", "", regex=False)
-        .str.replace(r"\.0+$", "", regex=True)
-        .str.replace(r"[^\d-]", "", regex=True)
+    df = df.drop(columns=["Unnamed: 0"], errors="ignore")
+
+    client = df[
+        [
+            "client_id",
+            "age",
+            "job",
+            "marital",
+            "education",
+            "credit_default",
+            "mortgage"
+        ]
+    ].copy()
+
+    client["job"] = (
+        client["job"]
+        .str.replace(".", "", regex=False)
+        .str.replace("-", "_", regex=False)
     )
 
-    df["monto_del_credito"] = pd.to_numeric(
-        montos,
-        errors="coerce"
+    client["education"] = (
+        client["education"]
+        .str.replace(".", "_", regex=False)
+        .replace("unknown", pd.NA)
     )
 
-    fechas_originales = df["fecha_de_beneficio"].astype("string").str.strip()
-    fechas = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
+    client["credit_default"] = client["credit_default"].eq("yes").astype(int)
+    client["mortgage"] = client["mortgage"].eq("yes").astype(int)
 
-    for formato in ["%d/%m/%Y", "%Y-%m-%d", "%Y/%m/%d"]:
-        fechas_parseadas = pd.to_datetime(
-            fechas_originales,
-            format=formato,
-            errors="coerce"
-        )
-        fechas = fechas.fillna(fechas_parseadas)
+    campaign = df[
+        [
+            "client_id",
+            "number_contacts",
+            "contact_duration",
+            "previous_campaign_contacts",
+            "previous_outcome",
+            "campaign_outcome",
+            "month",
+            "day"
+        ]
+    ].copy()
 
-    df["fecha_de_beneficio"] = fechas.dt.strftime("%Y-%m-%d")
+    campaign["previous_outcome"] = campaign["previous_outcome"].eq("success").astype(int)
+    campaign["campaign_outcome"] = campaign["campaign_outcome"].eq("yes").astype(int)
 
-    columnas_obligatorias = [
-        columna for columna in columnas
-        if columna != "comuna_ciudadano"
+    meses = {
+        "jan": "01",
+        "feb": "02",
+        "mar": "03",
+        "apr": "04",
+        "may": "05",
+        "jun": "06",
+        "jul": "07",
+        "aug": "08",
+        "sep": "09",
+        "oct": "10",
+        "nov": "11",
+        "dec": "12"
+    }
+
+    campaign["last_contact_date"] = (
+        "2022-"
+        + campaign["month"].map(meses)
+        + "-"
+        + campaign["day"].astype(str).str.zfill(2)
+    )
+
+    campaign = campaign[
+        [
+            "client_id",
+            "number_contacts",
+            "contact_duration",
+            "previous_campaign_contacts",
+            "previous_outcome",
+            "campaign_outcome",
+            "last_contact_date"
+        ]
     ]
 
-    df = df.dropna(subset=columnas_obligatorias)
-    df = df.drop_duplicates()
+    economics = df[
+        [
+            "client_id",
+            "cons_price_idx",
+            "euribor_three_months"
+        ]
+    ].copy()
 
-    df["estrato"] = df["estrato"].astype(int)
-    df["monto_del_credito"] = df["monto_del_credito"].astype(int)
+    salida = directorio / "submission"
+    salida.mkdir(parents=True, exist_ok=True)
 
-    salida.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(salida, sep=";", index=False)
+    client.to_csv(salida / "client.csv", index=False)
+    campaign.to_csv(salida / "campaign.csv", index=False)
+    economics.to_csv(salida / "economics.csv", index=False)
+
+    return client, campaign, economics
