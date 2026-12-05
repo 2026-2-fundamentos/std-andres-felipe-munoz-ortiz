@@ -1,12 +1,26 @@
+import csv
+import gzip
+from pathlib import Path
+
+
 def pregunta_08():
-    """
-    Repita la pregunta 7, pero ahora cada lista de letras debe contener cada
-    letra una sola vez y estar ordenada alfabéticamente. Retorne una lista de
-    tuplas `(valor, letras)` ordenada por el valor.
+    archivo = Path(__file__).resolve().parents[1] / "data" / "data.csv.gz"
 
-    Ejemplo del formato de la respuesta:
+    grupos = {}
 
-        [(0, ["C"]), (1, ["B", "E"]), (2, ["A", "E"]), ...]
-    """
+    with gzip.open(archivo, "rt", encoding="utf-8") as datos:
+        lector = csv.reader(datos, delimiter="\t")
 
-    raise NotImplementedError
+        for fila in lector:
+            valor = int(fila[1])
+            letra = fila[0]
+
+            if valor not in grupos:
+                grupos[valor] = set()
+
+            grupos[valor].add(letra)
+
+    return [
+        (valor, sorted(letras))
+        for valor, letras in sorted(grupos.items())
+    ]

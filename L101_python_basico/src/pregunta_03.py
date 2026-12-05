@@ -1,12 +1,21 @@
+
+import csv
+import gzip
+from pathlib import Path
+
+
 def pregunta_03():
-    """
-    Sume los valores de la segunda columna (`value`) para cada letra de la
-    primera columna (`letter`). Retorne una lista de tuplas `(letra, suma)`
-    ordenada alfabéticamente por la letra.
+    archivo = Path(__file__).resolve().parents[1] / "data" / "data.csv.gz"
 
-    Ejemplo del formato de la respuesta:
+    sumas = {}
 
-        [("A", 53), ("B", 36), ("C", 27), ...]
-    """
+    with gzip.open(archivo, "rt", encoding="utf-8") as datos:
+        lector = csv.reader(datos, delimiter="\t")
 
-    raise NotImplementedError
+        for fila in lector:
+            letra = fila[0]
+            valor = int(fila[1])
+
+            sumas[letra] = sumas.get(letra, 0) + valor
+
+    return sorted(sumas.items())

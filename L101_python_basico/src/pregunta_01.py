@@ -1,11 +1,13 @@
+import csv
+import gzip
+from pathlib import Path
+
+
 def pregunta_01():
-    """
-    Calcule la suma de los valores de la segunda columna (`value`) del
-    archivo `data/data.csv.gz` y retorne el resultado como un número entero.
+    archivo = Path(__file__).resolve().parents[1] / "data" / "data.csv.gz"
 
-    Ejemplo del formato de la respuesta:
+    with gzip.open(archivo, "rt", encoding="utf-8") as datos:
+        lector = csv.reader(datos, delimiter="\t")
+        resultado = sum(int(fila[1]) for fila in lector)
 
-        214
-    """
-
-    raise NotImplementedError
+    return resultado

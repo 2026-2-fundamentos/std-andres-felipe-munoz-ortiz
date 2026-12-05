@@ -1,12 +1,18 @@
+import csv
+import gzip
+from pathlib import Path
+
+
 def pregunta_04():
-    """
-    Cuente cuántos registros hay en cada mes, usando la fecha de la tercera
-    columna (`date`). Represente el mes como un texto de dos dígitos y retorne
-    una lista de tuplas `(mes, cantidad)` ordenada por el mes.
+    archivo = Path(__file__).resolve().parents[1] / "data" / "data.csv.gz"
 
-    Ejemplo del formato de la respuesta:
+    cantidades = {}
 
-        [("01", 3), ("02", 4), ("03", 2), ...]
-    """
+    with gzip.open(archivo, "rt", encoding="utf-8") as datos:
+        lector = csv.reader(datos, delimiter="\t")
 
-    raise NotImplementedError
+        for fila in lector:
+            mes = fila[2].split("-")[1]
+            cantidades[mes] = cantidades.get(mes, 0) + 1
+
+    return sorted(cantidades.items())
