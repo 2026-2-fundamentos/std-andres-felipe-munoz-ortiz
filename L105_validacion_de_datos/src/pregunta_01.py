@@ -1,51 +1,89 @@
+from pathlib import Path
+import json
+import re
+import pandas as pd
+
+
 def main():
-    """
-    Antes de limpiar o analizar un conjunto de datos, un analista debe
-    documentar qué problemas tiene. En este laboratorio usted no va a limpiar
-    `data/ventas.csv.gz`: va a construir un reporte de calidad que deje evidencia
-    de sus problemas, tal como están en el archivo.
+    directorio = Path(__file__).resolve().parents[1]
+    archivo = directorio / "data" / "ventas.csv.gz"
+    salida = directorio / "submission" / "data_quality_report.json"
 
-    Lea `data/ventas.csv.gz` sin modificar sus valores. Para trabajar con los
-    encabezados, normalícelos: páselos a minúsculas, elimine los espacios al
-    inicio y al final (y cualquier marca BOM) y reemplace los espacios
-    internos por `_`. Las columnas requeridas son `supplier_id`, `supplier`,
-    `country`, `city`, `purchase_date`, `amount`, `discount`, `weight`,
-    `units`, `unit_price` y `contact_email`.
+    df = pd.read_csv(archivo, dtype=str, keep_default_na=False)
 
-    Escriba el reporte en `submission/data_quality_report.json` con estas
-    claves:
+    df.columns = [
+        columna.replace("\ufeff", "").strip().lower().replace(" ", "_")
+        for columna in df.columns
+    ]
 
-    - `row_count`: cantidad de filas de datos.
-    - `column_count`: cantidad de columnas.
-    - `missing_required_columns`: lista ordenada de columnas requeridas que no
-      están en el archivo.
-    - `unexpected_columns`: lista ordenada de columnas del archivo que no son
-      requeridas.
-    - `duplicate_row_count`: cantidad de filas idénticas a una fila anterior.
-    - `duplicate_supplier_id_row_count`: cantidad de filas cuyo `supplier_id`
-      aparece más de una vez (cuente todas esas filas, no solo las
-      repetidas).
-    - `missing_value_count_by_column`: diccionario con la cantidad de valores
-      faltantes de cada columna. Considere faltantes las celdas vacías y las
-      que contienen `N/A`.
-    - `invalid_email_count`: cantidad de valores de `contact_email` que no
-      tienen la forma `usuario@dominio.extension`.
-    - `invalid_unit_count`: cantidad de valores numéricos de `units` que no son
-      enteros positivos. Los valores faltantes no se cuentan aquí.
-    - `country_values`: lista ordenada de los valores distintos de `country`,
-      escritos exactamente como aparecen en el archivo.
+    columnas_requeridas = [
+        "supplier_id",
+        "supplier",
+        "country",
+        "city",
+        "purchase_date",
+        "amount",
+        "discount",
+        "weight",
+        "units",
+        "unit_price",
+        "contact_email"
+    ]
 
-    La función también debe retornar el reporte como un diccionario.
+    columnas_archivo = list(df.columns)
 
-    Ejemplo del formato del reporte:
+    faltantes = sorted(set(columnas_requeridas) - set(columnas_archivo))
+    inesperadas = sorted(set(columnas_archivo) - set(columnas_requeridas))
 
-        {
-          "row_count": 103,
-          "column_count": 11,
-          "missing_required_columns": [],
-          ...
-          "country_values": [" Colombia ", "CO", ...]
-        }
-    """
+    faltantes_por_columna = {
+        columna: int(
+            (df[columna].str.strip().eq("") | df[columna].str.strip().eq("N/A")).sum()
+        )
+        for columna in columnas_archivo
+    }
 
-    raise NotImplementedError
+    duplicados = int(df.duplicated().sum())
+
+    duplicados_proveedor = 0
+    if "supplier_id" in df.columns:
+        duplicados_proveedor = int(
+            df["supplier_id"].duplicated(keep=False).sum()
+        )
+
+    correos_invalidos = 0
+    if "contact_email" in df.columns:
+        patron_email = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+        correos_invalidos = int(
+            (~df["contact_email"].str.match(patron_email)).sum()
+        )
+
+    unidades_invalidas = 0
+    if "units" in df.columns:
+        unidades = pd.to_numeric(df["units"], errors="coerce")
+        presentes = ~(df["units"].str.strip().eq("") | df["units"].str.strip().eq("N/A"))
+        unidades_invalidas = int(
+            (presentes & (unidades.isna() | (unidades <= 0) | (unidades % 1 != 0))).sum()
+        )
+
+    paises = sorted(df["country"].unique().tolist()) if "country" in df.columns else []
+
+    reporte = {
+        "row_count": len(df),
+        "column_count": len(df.columns),
+        "missing_required_columns": faltantes,
+        "unexpected_columns": inesperadas,
+        "duplicate_row_count": duplicados,
+        "duplicate_supplier_id_row_count": duplicados_proveedor,
+        "missing_value_count_by_column": faltantes_por_columna,
+        "invalid_email_count": correos_invalidos,
+        "invalid_unit_count": unidades_invalidas,
+        "country_values": paises
+    }
+
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(
+        json.dumps(reporte, indent=2, ensure_ascii=False),
+        encoding="utf-8"
+    )
+
+    return reporte

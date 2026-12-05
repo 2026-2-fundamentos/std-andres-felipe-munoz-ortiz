@@ -1,46 +1,99 @@
+
+from pathlib import Path
 import pandas as pd
+import unicodedata
+import re
 
 
-def clean_campaign_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """
-    Los datos de una campaña de mercadeo bancario llegaron repartidos en diez
-    archivos comprimidos, `data/bank-marketing-campaing-*.csv.gz`, con
-    información mezclada del cliente, de la campaña y del contexto económico.
-    Su tarea es leerlos directamente desde los archivos comprimidos, sin
-    descomprimirlos a mano, y separarlos en tres tablas limpias.
+def normalizar_texto(valor):
+    if pd.isna(valor):
+        return valor
 
-    Guarde cada tabla como un CSV sin comprimir en `submission/`, sin el índice
-    de Pandas y con las columnas en el orden indicado:
+    valor = str(valor).strip().lower()
+    valor = unicodedata.normalize("NFKD", valor)
+    valor = valor.encode("ascii", "ignore").decode("ascii")
+    valor = re.sub(r"[-_]+", " ", valor)
+    valor = " ".join(valor.split())
 
-    1. `client.csv`: `client_id`, `age`, `job`, `marital`, `education`,
-       `credit_default` y `mortgage`.
-       - En `job`, elimine los puntos y cambie los guiones por guiones bajos.
-       - En `education`, cambie los puntos por guiones bajos y deje el valor
-         `unknown` como faltante.
-       - En `credit_default` y `mortgage`, escriba 1 si el valor es `yes` y 0
-         en cualquier otro caso.
+    return valor
 
-    2. `campaign.csv`: `client_id`, `number_contacts`, `contact_duration`,
-       `previous_campaign_contacts`, `previous_outcome`, `campaign_outcome` y
-       `last_contact_date`.
-       - En `previous_outcome`, escriba 1 si el valor es `success` y 0 en
-         cualquier otro caso.
-       - En `campaign_outcome`, escriba 1 si el valor es `yes` y 0 en
-         cualquier otro caso.
-       - Construya `last_contact_date` a partir de las columnas `month` y
-         `day`, usando el año 2022 y el formato `AAAA-MM-DD`.
 
-    3. `economics.csv`: `client_id`, `cons_price_idx` y
-       `euribor_three_months`.
+def pregunta_01():
+    directorio = Path(__file__).resolve().parents[1]
+    archivo = directorio / "data" / "solicitudes_de_credito.csv.gz"
+    salida = directorio / "submission" / "solicitudes_de_credito.csv"
 
-    La función también debe retornar las tres tablas, en el orden `client`,
-    `campaign` y `economics`.
+    columnas = [
+        "sexo",
+        "tipo_de_emprendimiento",
+        "idea_negocio",
+        "barrio",
+        "estrato",
+        "comuna_ciudadano",
+        "fecha_de_beneficio",
+        "monto_del_credito",
+        "línea_credito"
+    ]
 
-    Ejemplo del formato de `campaign.csv`:
+    df = pd.read_csv(archivo, sep=";")
+    df = df.iloc[:, 1:]
+    df = df[columnas]
 
-        client_id,number_contacts,contact_duration,...,last_contact_date
-        0,1,261,...,2022-05-13
-        ...
-    """
+    columnas_texto = [
+        "sexo",
+        "tipo_de_emprendimiento",
+        "idea_negocio",
+        "barrio",
+        "línea_credito"
+    ]
 
-    raise NotImplementedError
+    for columna in columnas_texto:
+        df[columna] = df[columna].apply(normalizar_texto)
+
+    df["estrato"] = pd.to_numeric(
+        df["estrato"].astype("string").str.replace(
+            r"[^\d-]", "", regex=True
+        ),
+        errors="coerce"
+    )
+
+    montos = (
+        df["monto_del_credito"]
+        .astype("string")
+        .str.strip()
+        .str.replace(",", "", regex=False)
+        .str.replace(r"\.0+$", "", regex=True)
+        .str.replace(r"[^\d-]", "", regex=True)
+    )
+
+    df["monto_del_credito"] = pd.to_numeric(
+        montos,
+        errors="coerce"
+    )
+
+    fechas_originales = df["fecha_de_beneficio"].astype("string").str.strip()
+    fechas = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
+
+    for formato in ["%d/%m/%Y", "%Y-%m-%d", "%Y/%m/%d"]:
+        fechas_parseadas = pd.to_datetime(
+            fechas_originales,
+            format=formato,
+            errors="coerce"
+        )
+        fechas = fechas.fillna(fechas_parseadas)
+
+    df["fecha_de_beneficio"] = fechas.dt.strftime("%Y-%m-%d")
+
+    columnas_obligatorias = [
+        columna for columna in columnas
+        if columna != "comuna_ciudadano"
+    ]
+
+    df = df.dropna(subset=columnas_obligatorias)
+    df = df.drop_duplicates()
+
+    df["estrato"] = df["estrato"].astype(int)
+    df["monto_del_credito"] = df["monto_del_credito"].astype(int)
+
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(salida, sep=";", index=False)

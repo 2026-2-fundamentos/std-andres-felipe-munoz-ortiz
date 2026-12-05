@@ -1,29 +1,30 @@
+from pathlib import Path
+import pandas as pd
+
+
 def pregunta_01():
-    """
-    Las frases de este laboratorio no están en una tabla, sino en miles de
-    archivos de texto organizados en carpetas. Dentro de `data/` hay dos
-    carpetas, `train/` y `test/`, y cada una contiene las carpetas
-    `negative/`, `neutral/` y `positive/`. Cada archivo `.txt` contiene una
-    frase, y la carpeta donde se encuentra indica su sentimiento.
+    directorio = Path(__file__).resolve().parents[1]
+    directorio_salida = directorio / "submission"
+    directorio_salida.mkdir(exist_ok=True)
 
-    Su tarea es construir un dataset para cada división y guardarlo en:
+    for division in ["train", "test"]:
+        directorio_datos = directorio / "data" / division
+        filas = []
 
-    - `submission/train_dataset.csv`
-    - `submission/test_dataset.csv`
+        for carpeta in sorted(directorio_datos.iterdir()):
+            if carpeta.is_dir():
+                sentimiento = carpeta.name
 
-    Cada archivo debe tener dos columnas: `phrase`, con el texto de la frase,
-    y `target`, con el nombre de la carpeta de sentimiento (`negative`,
-    `neutral` o `positive`). Recorra las carpetas y los archivos en orden
-    alfabético, de modo que el resultado sea siempre el mismo. No guarde el
-    índice de Pandas en el CSV.
+                for archivo in sorted(carpeta.glob("*.txt")):
+                    frase = archivo.read_text(encoding="utf-8").strip()
 
-    Ejemplo del formato de cada archivo:
+                    filas.append({
+                        "phrase": frase,
+                        "target": sentimiento
+                    })
 
-        phrase,target
-        "The real estate company posted a net loss ...",negative
-        ...
-        "Cardona slowed her vehicle , turned around ...",neutral
-        ...
-    """
-
-    raise NotImplementedError
+        df = pd.DataFrame(filas, columns=["phrase", "target"])
+        df.to_csv(
+            directorio_salida / f"{division}_dataset.csv",
+            index=False
+        )
