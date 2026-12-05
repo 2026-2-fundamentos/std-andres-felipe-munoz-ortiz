@@ -1,29 +1,38 @@
+import pandas as pd
+from pathlib import Path
+import re
+
+
 def pregunta_01():
-    """
-    El archivo `data/clusters_report.txt` es un reporte de clústeres de
-    palabras clave pensado para ser leído por una persona, no por un programa:
-    los encabezados ocupan varias líneas, las columnas están alineadas con
-    espacios y la lista de palabras clave de un clúster continúa en las líneas
-    siguientes.
+    archivo = Path(__file__).resolve().parents[1] / "data" / "clusters_report.txt"
 
-    Su tarea es convertir ese reporte en un DataFrame de Pandas con una fila
-    por clúster y las columnas:
+    filas = []
 
-    - `cluster`: número del clúster, como entero.
-    - `cantidad_de_palabras_clave`: como entero.
-    - `porcentaje_de_palabras_clave`: como número decimal; por ejemplo, el
-      texto `15,9 %` debe quedar como `15.9`.
-    - `principales_palabras_clave`: todas las palabras clave del clúster en un
-      solo texto, separadas por una coma y un único espacio.
+    with open(archivo, encoding="utf-8") as f:
+        for linea in f:
+            coincidencia = re.match(
+                r"^\s*(\d+)\s+(\d+)\s+(\d+,\d+)\s*%\s+(.+)$",
+                linea
+            )
 
-    Retorne el DataFrame.
+            if coincidencia:
+                cluster = int(coincidencia.group(1))
+                cantidad = int(coincidencia.group(2))
+                porcentaje = float(coincidencia.group(3).replace(",", "."))
+                palabras = coincidencia.group(4).strip()
 
-    Ejemplo del formato de la respuesta (se omite la última columna):
+                filas.append({
+                    "cluster": cluster,
+                    "cantidad_de_palabras_clave": cantidad,
+                    "porcentaje_de_palabras_clave": porcentaje,
+                    "principales_palabras_clave": palabras
+                })
 
-           cluster  cantidad_de_palabras_clave  porcentaje_de_palabras_clave
-        0        1                         105                          15.9
-        1        2                         102                          15.4
-        ...
-    """
+            elif filas and linea.strip():
+                filas[-1]["principales_palabras_clave"] += " " + linea.strip()
 
-    raise NotImplementedError
+    for fila in filas:
+        palabras = re.sub(r"\s+", " ", fila["principales_palabras_clave"])
+        fila["principales_palabras_clave"] = palabras.rstrip(".")
+
+    return pd.DataFrame(filas)
