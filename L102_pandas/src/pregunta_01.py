@@ -1,11 +1,10 @@
+import pandas as pd
+from pathlib import Path
+
+
 def pregunta_01():
-    """
-    ¿Cuántos registros tiene la tabla `data/tbl0.tsv`? Retorne la cantidad
-    como un número entero.
+    archivo = Path(__file__).resolve().parents[1] / "data" / "tbl0.tsv"
 
-    Ejemplo del formato de la respuesta:
+    tabla = pd.read_csv(archivo, sep="\t")
 
-        40
-    """
-
-    raise NotImplementedError
+    return len(tabla)

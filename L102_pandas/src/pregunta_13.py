@@ -1,18 +1,15 @@
+import pandas as pd
+from pathlib import Path
+
+
 def pregunta_13():
-    """
-    Combine las tablas `data/tbl0.tsv` y `data/tbl2.tsv` usando la columna
-    `c0`, que ambas comparten. Luego, sume los valores de la columna `c5b`
-    para cada categoría de la columna `c1`. Retorne una Serie de Pandas cuyo
-    índice son las categorías, en orden alfabético, y cuyos valores son las
-    sumas.
+    carpeta = Path(__file__).resolve().parents[1] / "data"
 
-    Ejemplo del formato de la respuesta:
+    tabla0 = pd.read_csv(carpeta / "tbl0.tsv", sep="\t")
+    tabla2 = pd.read_csv(carpeta / "tbl2.tsv", sep="\t")
 
-        c1
-        A    146
-        B    134
-        C     81
-        ...
-    """
+    combinada = pd.merge(tabla0, tabla2, on="c0")
 
-    raise NotImplementedError
+    resultado = combinada.groupby("c1")["c5b"].sum().sort_index()
+
+    return resultado
